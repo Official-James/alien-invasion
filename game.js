@@ -1412,6 +1412,63 @@ function update() {
     }
 }
 
+function drawVirtualJoystick() {
+    if (!isTouching || !isMoving) return;
+
+    const dx = touchCurrentX - touchStartX;
+    const dy = touchCurrentY - touchStartY;
+    const dist = Math.hypot(dx, dy);
+    const clampedDist = Math.min(dist, JOYSTICK_RADIUS);
+    const angle = Math.atan2(dy, dx);
+    
+    const knobX = touchStartX + Math.cos(angle) * clampedDist;
+    const knobY = touchStartY + Math.sin(angle) * clampedDist;
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.beginPath();
+    ctx.arc(touchStartX, touchStartY, JOYSTICK_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(touchStartX, touchStartY, JOYSTICK_RADIUS, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(78, 204, 163, 0.8)';
+    ctx.beginPath();
+    ctx.arc(knobX, knobY, 25, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#4ecca3';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(knobX, knobY, 25, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (isTouching && !isMoving) {
+        const fireBtnX = canvas.width - 80;
+        const fireBtnY = canvas.height - 100;
+        
+        ctx.fillStyle = mouseDown ? 'rgba(255, 100, 100, 0.6)' : 'rgba(255, 100, 100, 0.3)';
+        ctx.beginPath();
+        ctx.arc(fireBtnX, fireBtnY, 50, 0, Math.PI * 2);
+        ctx.fill();
+        
+        ctx.strokeStyle = '#ff6666';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(fireBtnX, fireBtnY, 50, 0, Math.PI * 2);
+        ctx.stroke();
+        
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 16px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('FIRE', fireBtnX, fireBtnY + 5);
+        ctx.textAlign = 'left';
+    }
+}
+
 function draw() {
     drawBackground();
 
@@ -1429,6 +1486,7 @@ function draw() {
     particles.forEach(drawParticle);
 
     drawPlayer();
+    drawVirtualJoystick();
     drawHUD();
 
     if (gameState === GameState.START) {
@@ -1483,6 +1541,113 @@ canvas.addEventListener('mouseup', () => {
 });
 
 canvas.addEventListener('mouseleave', () => {
+    mouseDown = false;
+});
+
+let touchStartX = 0;
+let touchStartY = 0;
+let touchCurrentX = 0;
+let touchCurrentY = 0;
+let isTouching = false;
+let isMoving = false;
+const JOYSTICK_DEAD_ZONE = 30;
+const JOYSTICK_RADIUS = 60;
+
+function getCanvasPos(touch) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+        x: touch.clientX - rect.left,
+        y: touch.clientY - rect.top
+    };
+}
+
+canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+    }
+
+    if (gameState === GameState.START || gameState === GameState.GAME_OVER) {
+        startGame();
+        return;
+    }
+
+    const touch = e.touches[0];
+    const pos = getCanvasPos(touch);
+    
+    touchStartX = pos.x;
+    touchStartY = pos.y;
+    touchCurrentX = pos.x;
+    touchCurrentY = pos.y;
+    isTouching = true;
+    
+    mouseX = pos.x;
+    mouseY = pos.y;
+    
+    const leftSide = pos.x < canvas.width / 3;
+    if (leftSide) {
+        isMoving = true;
+    } else {
+        mouseDown = true;
+    }
+});
+
+canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    if (!isTouching) return;
+
+    const touch = e.touches[0];
+    const pos = getCanvasPos(touch);
+    
+    touchCurrentX = pos.x;
+    touchCurrentY = pos.y;
+    
+    mouseX = pos.x;
+    mouseY = pos.y;
+    
+    if (isMoving) {
+        const dx = touchCurrentX - touchStartX;
+        const dy = touchCurrentY - touchStartY;
+        const dist = Math.hypot(dx, dy);
+        
+        if (dist > JOYSTICK_DEAD_ZONE) {
+            const normalizedX = dx / dist;
+            const normalizedY = dy / dist;
+            
+            keys['d'] = normalizedX > 0.3;
+            keys['a'] = normalizedX < -0.3;
+            keys['s'] = normalizedY > 0.3;
+            keys['w'] = normalizedY < -0.3;
+        } else {
+            keys['w'] = false;
+            keys['a'] = false;
+            keys['s'] = false;
+            keys['d'] = false;
+        }
+    }
+});
+
+canvas.addEventListener('touchend', (e) => {
+    e.preventDefault();
+    
+    keys['w'] = false;
+    keys['a'] = false;
+    keys['s'] = false;
+    keys['d'] = false;
+    
+    isTouching = false;
+    isMoving = false;
+    mouseDown = false;
+});
+
+canvas.addEventListener('touchcancel', (e) => {
+    keys['w'] = false;
+    keys['a'] = false;
+    keys['s'] = false;
+    keys['d'] = false;
+    
+    isTouching = false;
+    isMoving = false;
     mouseDown = false;
 });
 
